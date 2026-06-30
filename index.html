@@ -336,6 +336,7 @@ function loop() {
 
 function tick() {
   facing = wantDir;
+  dirLocked = false; // unlock so player can queue next turn
   const nx = snake[0].x + DX[facing];
   const ny = snake[0].y + DY[facing];
 
@@ -362,10 +363,16 @@ function tick() {
 
 // ── Controls ──────────────────────────────────────────────────────────────────
 // d: 0=down 1=up 2=left 3=right
+let dirLocked = false; // only one direction change allowed per tick
+
 function dir2(d) {
-  ac(); // unblock AudioContext on first touch
+  ac();
   if (phase==='over'||phase==='start') { startGame(); return; }
-  if (phase==='playing' && d!==OPP[facing]) wantDir=d;
+  // Check against wantDir (not facing) so a queued turn can't be immediately reversed
+  if (phase==='playing' && !dirLocked && d !== OPP[wantDir]) {
+    wantDir = d;
+    dirLocked = true; // block further changes until next tick
+  }
   flashBtn(d);
 }
 
@@ -399,12 +406,17 @@ document.addEventListener('keydown', e=>{
   if (e.key==='Escape'){ e.preventDefault(); doPause(); }
 });
 
-// swipe on canvas
+// swipe on canvas (direction control only — no pause-on-tap to avoid accidental resets)
 let tx,ty;
-canvas.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;e.preventDefault();},{passive:false});
+canvas.addEventListener('touchstart',e=>{
+  if(e.touches.length!==1) return; // ignore multi-touch (palm, two fingers)
+  tx=e.touches[0].clientX; ty=e.touches[0].clientY;
+  e.preventDefault();
+},{passive:false});
 canvas.addEventListener('touchend',e=>{
+  if(e.changedTouches.length!==1) return;
   const dx=e.changedTouches[0].clientX-tx, dy=e.changedTouches[0].clientY-ty;
-  if(Math.abs(dx)<9&&Math.abs(dy)<9){doOK();return;}
+  if(Math.abs(dx)<20&&Math.abs(dy)<20) return; // too short — ignore, don't pause
   if(Math.abs(dx)>Math.abs(dy)) dir2(dx>0?3:2);
   else dir2(dy>0?0:1);
   e.preventDefault();
